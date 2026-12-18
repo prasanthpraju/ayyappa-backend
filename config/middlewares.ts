@@ -13,6 +13,7 @@ const config: Core.Config.Middlewares = [
       origin: [
         "https://api.sriayyappakshetram.com",
         "https://sriayyappakshetram.com",
+        "https://www.sriayyappakshetram.com",
 
         "http://192.168.1.9:3000",
         "http://localhost:3000",
