@@ -1,0 +1,76 @@
+
+{
+  "kind": "collectionType",
+  "collectionName": "payments",
+  "info": {
+    "singularName": "payment",
+    "pluralName": "payments",
+    "displayName": "Payment"
+  },
+  "options": {
+    "draftAndPublish": false
+  },
+  "pluginOptions": {},
+  "attributes": {
+    "paymentNumber": {
+      "type": "string",
+      "required": true,
+      "unique": true
+    },
+    "amount": {
+      "type": "decimal",
+      "required": true,
+      "min": 0
+    },
+    "transactionId": {
+      "type": "string"
+    },
+    "paymentScreenshot": {
+      "type": "media",
+      "multiple": false,
+      "allowedTypes": ["images"]
+    },
+    "paymentStatus": {
+      "type": "enumeration",
+      "enum": [
+        "PENDING_VERIFICATION",
+        "VERIFIED",
+        "REJECTED"
+      ],
+      "default": "PENDING_VERIFICATION",
+      "required": true
+    },
+    "customerId": {
+      "type": "integer"
+    },
+    "customerEmail": {
+      "type": "email"
+    },
+    "bookings": {
+      "type": "relation",
+      "relation": "manyToMany",
+      "target": "api::booking.booking"
+    },
+    "verifiedAt": {
+      "type": "datetime"
+    },
+    "adminRemarks": {
+      "type": "text"
+    },
+    "confirmationEmailSentAt": {
+      "type": "datetime"
+    },
+    "devoteeName": {
+      "type": "string"
+    },
+    "devoteePhone": {
+      "type": "string"
+    },
+    "donation": {
+      "type": "relation",
+      "relation": "oneToOne",
+      "target": "api::donation.donation",
+      "mappedBy": "payment"
+    }
+  }
+}

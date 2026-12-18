@@ -1,0 +1,74 @@
+﻿
+{
+  "kind": "collectionType",
+  "collectionName": "donations",
+  "info": {
+    "singularName": "donation",
+    "pluralName": "donations",
+    "displayName": "Donation",
+    "description": "Temple devotee donations"
+  },
+  "options": {
+    "draftAndPublish": false
+  },
+  "pluginOptions": {},
+  "attributes": {
+    "donationNumber": {
+      "type": "string",
+      "required": true,
+      "unique": true
+    },
+    "donorName": {
+      "type": "string",
+      "required": true
+    },
+    "phoneNumber": {
+      "type": "string",
+      "required": true
+    },
+    "email": {
+      "type": "email",
+      "required": true
+    },
+    "donationType": {
+      "type": "enumeration",
+      "enum": [
+        "ANNADHANAM",
+        "NITHYA_POOJA",
+        "TEMPLE_MAINTENANCE",
+        "THIRU_UTHSAVAM"
+      ],
+      "required": true
+    },
+    "amount": {
+      "type": "decimal",
+      "required": true,
+      "min": 1
+    },
+    "paymentStatus": {
+      "type": "enumeration",
+      "enum": [
+        "PENDING_VERIFICATION",
+        "VERIFIED",
+        "REJECTED"
+      ],
+      "default": "PENDING_VERIFICATION",
+      "required": true
+    },
+    "customerId": {
+      "type": "integer"
+    },
+    "payment": {
+      "type": "relation",
+      "relation": "oneToOne",
+      "target": "api::payment.payment",
+      "inversedBy": "donation"
+    },
+    "verifiedAt": {
+      "type": "datetime"
+    },
+    "adminRemarks": {
+      "type": "text"
+    }
+  }
+}

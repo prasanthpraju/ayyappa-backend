@@ -1,10 +1,11 @@
-
 import { factories } from "@strapi/strapi";
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 import crypto from "crypto";
 
 const CUSTOMER_UID = "api::customer.customer";
+const DONATION_UID = "api::donation.donation";
+const PAYMENT_UID = "api::payment.payment";
 
 const ACCESS_TOKEN_EXPIRES_IN = "7d";
 const REFRESH_TOKEN_EXPIRES_IN = "30d";
@@ -336,6 +337,8 @@ export default factories.createCoreService(
       }
 
       const updateData: any = {};
+      const previousEmail = String(customer.email || "").trim().toLowerCase();
+      let newEmail: string | null = null;
 
       if (data.fullName !== undefined) {
         if (!String(data.fullName).trim()) {
@@ -343,6 +346,36 @@ export default factories.createCoreService(
         }
 
         updateData.fullName = String(data.fullName).trim();
+      }
+
+      if (data.email !== undefined) {
+        const normalizedEmail = String(data.email).trim().toLowerCase();
+
+        if (!normalizedEmail) {
+          throw new Error("Email address cannot be empty");
+        }
+
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
+          throw new Error("Please enter a valid email address");
+        }
+
+        if (normalizedEmail !== previousEmail) {
+          const existingEmail = await strapi.db
+            .query(CUSTOMER_UID)
+            .findOne({
+              where: {
+                email: { $eqi: normalizedEmail },
+                id: { $ne: customerId },
+              },
+            });
+
+          if (existingEmail) {
+            throw new Error("Email is already registered");
+          }
+
+          updateData.email = normalizedEmail;
+          newEmail = normalizedEmail;
+        }
       }
 
       if (data.phoneNumber !== undefined) {
@@ -372,12 +405,52 @@ export default factories.createCoreService(
         updateData.address = data.address;
       }
 
-      const updatedCustomer = await strapi.db
-        .query(CUSTOMER_UID)
-        .update({
-          where: { id: customerId },
-          data: updateData,
-        });
+      let updatedCustomer: any;
+
+      await strapi.db.transaction(async () => {
+        if (newEmail && previousEmail) {
+          // Link any prior guest donations matching the old email to customerId
+          // so donation history remains accessible after the email change.
+          await strapi.db.query(DONATION_UID).updateMany({
+            where: {
+              customerId: { $null: true },
+              email: { $eqi: previousEmail },
+            },
+            data: {
+              customerId,
+            },
+          });
+
+          // Ensure pending donations send verification/rejection emails to the new address.
+          await strapi.db.query(DONATION_UID).updateMany({
+            where: {
+              customerId,
+              paymentStatus: "PENDING_VERIFICATION",
+            },
+            data: {
+              email: newEmail,
+            },
+          });
+
+          // Keep pending payment customerEmail in sync.
+          await strapi.db.query(PAYMENT_UID).updateMany({
+            where: {
+              customerId,
+              paymentStatus: "PENDING_VERIFICATION",
+            },
+            data: {
+              customerEmail: newEmail,
+            },
+          });
+        }
+
+        updatedCustomer = await strapi.db
+          .query(CUSTOMER_UID)
+          .update({
+            where: { id: customerId },
+            data: updateData,
+          });
+      });
 
       return sanitizeCustomer(updatedCustomer);
     },

@@ -1,11 +1,10 @@
-
 {
   "kind": "collectionType",
   "collectionName": "offerings",
   "info": {
     "singularName": "offering",
     "pluralName": "offerings",
-    "displayName": "Offering"
+    "displayName": "Pooja / Offering"
   },
   "options": {
     "draftAndPublish": true
@@ -22,7 +21,8 @@
     },
     "price": {
       "type": "decimal",
-      "required": true
+      "required": true,
+      "min": 0
     },
     "description": {
       "type": "blocks"
@@ -32,21 +32,14 @@
       "multiple": false,
       "allowedTypes": ["images"]
     },
-    "bookingType": {
+    "availabilityType": {
       "type": "enumeration",
-      "enum": ["SINGLE_DAY", "MULTIPLE_DAY", "E_KANIKA"]
+      "enum": ["DAILY", "SPECIAL"],
+      "default": "DAILY",
+      "required": true
     },
-    "deity": {
-      "type": "relation",
-      "relation": "manyToOne",
-      "target": "api::deity.deity",
-      "inversedBy": "offerings"
-    },
-    "bookingItems": {
-      "type": "relation",
-      "relation": "oneToMany",
-      "target": "api::booking-item.booking-item",
-      "mappedBy": "offering"
+    "specialDates": {
+      "type": "json"
     },
     "isActive": {
       "type": "boolean",
@@ -56,17 +49,41 @@
       "type": "integer",
       "default": 0
     },
-    "timeSlots": {
+    "bookingItems": {
       "type": "relation",
       "relation": "oneToMany",
-      "target": "api::offering-time-slot.offering-time-slot",
+      "target": "api::booking-item.booking-item",
       "mappedBy": "offering"
     },
-    "schedules": {
-      "type": "relation",
-      "relation": "oneToMany",
-      "target": "api::offering-schedule.offering-schedule",
-      "mappedBy": "offering"
+    "isSpecial": {
+      "type": "boolean",
+      "default": false
+    },
+    "showAdvertisement": {
+      "type": "boolean",
+      "default": false
+    },
+    "advertisementTitle": {
+      "type": "string"
+    },
+    "advertisementDescription": {
+      "type": "text"
+    },
+    "advertisementMedia": {
+      "type": "media",
+      "multiple": false,
+      "allowedTypes": ["images", "videos"]
+    },
+    "advertisementStartDate": {
+      "type": "date"
+    },
+    "advertisementEndDate": {
+      "type": "date"
+    },
+    "advanceBookingDays": {
+      "type": "integer",
+      "default": 0,
+      "min": 0
     }
   }
 }

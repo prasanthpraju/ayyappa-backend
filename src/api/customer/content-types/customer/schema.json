@@ -18,6 +18,7 @@
     },
     "email": {
       "type": "email",
+      "required": true,
       "unique": true
     },
     "password": {
@@ -47,12 +48,6 @@
     "refreshTokenHash": {
       "type": "string",
       "private": true
-    },
-    "bookings": {
-      "type": "relation",
-      "relation": "oneToMany",
-      "target": "api::booking.booking",
-      "mappedBy": "customer"
     }
   }
 }

@@ -1,4 +1,3 @@
-
 import { factories } from "@strapi/strapi";
 
 const CUSTOMER_UID = "api::customer.customer";
@@ -45,8 +44,7 @@ const clearAuthCookies = (ctx: any) => {
   });
 };
 
-const getCustomerService = () =>
-  strapi.service(CUSTOMER_UID) as any;
+const getCustomerService = () => strapi.service(CUSTOMER_UID) as any;
 
 const getAuthenticatedCustomer = async (ctx: any) => {
   const accessToken = ctx.cookies.get(ACCESS_COOKIE);
@@ -58,265 +56,296 @@ const getAuthenticatedCustomer = async (ctx: any) => {
   return getCustomerService().authenticate(accessToken);
 };
 
-export default factories.createCoreController(
-  CUSTOMER_UID,
-  ({ strapi }) => ({
-    // ------------------------------------------
-    // REGISTER
-    // ------------------------------------------
+export default factories.createCoreController(CUSTOMER_UID, ({ strapi }) => ({
+  // ------------------------------------------
+  // REGISTER
+  // ------------------------------------------
 
-    async register(ctx) {
-      try {
-        const customer = await getCustomerService().register(
-          ctx.request.body
-        );
+  async register(ctx) {
+    try {
+      const customer = await getCustomerService().register(ctx.request.body);
 
-        ctx.status = 201;
+      ctx.status = 201;
 
-        ctx.body = {
-          success: true,
-          message: "Registration successful. Please log in.",
-          customer,
-        };
-      } catch (error: any) {
-        ctx.status = 400;
+      ctx.body = {
+        success: true,
+        message: "Registration successful. Please log in.",
+        customer,
+      };
+    } catch (error: any) {
+      ctx.status = 400;
 
-        ctx.body = {
-          success: false,
-          message: error.message || "Registration failed",
-        };
+      ctx.body = {
+        success: false,
+        message: error.message || "Registration failed",
+      };
+    }
+  },
+
+  // ------------------------------------------
+  // LOGIN
+  // ------------------------------------------
+
+  async login(ctx) {
+    try {
+      const { email, password } = ctx.request.body || {};
+
+      const tokens = await getCustomerService().login(email, password);
+
+      setAuthCookies(ctx, tokens);
+
+      // Tokens are sent only as HttpOnly cookies.
+      // Never return them in the response body.
+      ctx.body = {
+        success: true,
+        message: "Login successful",
+        customer: tokens.customer,
+      };
+    } catch (error: any) {
+      ctx.status = 401;
+
+      ctx.body = {
+        success: false,
+        message: error.message || "Login failed",
+      };
+    }
+  },
+
+  // ------------------------------------------
+  // CURRENT CUSTOMER
+  // ------------------------------------------
+
+  async me(ctx) {
+    try {
+      const customer = await getAuthenticatedCustomer(ctx);
+
+      ctx.body = {
+        success: true,
+        customer,
+      };
+    } catch (error: any) {
+      ctx.status = 401;
+
+      ctx.body = {
+        success: false,
+        message: error.message || "Unauthorized",
+      };
+    }
+  },
+
+  // ------------------------------------------
+  // UPDATE PROFILE
+  // ------------------------------------------
+
+  async updateProfile(ctx) {
+    try {
+      const customer = await getAuthenticatedCustomer(ctx);
+
+      const updatedCustomer = await getCustomerService().updateProfile(
+        customer.id,
+        ctx.request.body || {},
+      );
+
+      ctx.body = {
+        success: true,
+        message: "Profile updated successfully",
+        customer: updatedCustomer,
+      };
+    } catch (error: any) {
+      ctx.status = error.message?.includes("Authentication") ? 401 : 400;
+
+      ctx.body = {
+        success: false,
+        message: error.message || "Unable to update profile",
+      };
+    }
+  },
+
+  // ------------------------------------------
+  // REFRESH ACCESS TOKEN
+  // ------------------------------------------
+
+  async refresh(ctx) {
+    try {
+      const refreshToken = ctx.cookies.get(REFRESH_COOKIE);
+
+      if (!refreshToken) {
+        throw new Error("Refresh session not found. Please log in.");
       }
-    },
 
-    // ------------------------------------------
-    // LOGIN
-    // ------------------------------------------
+      const tokens = await getCustomerService().refresh(refreshToken);
 
-    async login(ctx) {
-      try {
-        const { email, password } = ctx.request.body || {};
+      // Refresh-token rotation:
+      // Old refresh token is replaced by a new one.
+      setAuthCookies(ctx, tokens);
 
-        const tokens = await getCustomerService().login(
-          email,
-          password
-        );
+      ctx.body = {
+        success: true,
+        message: "Session refreshed successfully",
+        customer: tokens.customer,
+      };
+    } catch (error: any) {
+      clearAuthCookies(ctx);
 
-        setAuthCookies(ctx, tokens);
+      ctx.status = 401;
 
-        // Tokens are sent only as HttpOnly cookies.
-        // Never return them in the response body.
-        ctx.body = {
-          success: true,
-          message: "Login successful",
-          customer: tokens.customer,
-        };
-      } catch (error: any) {
-        ctx.status = 401;
+      ctx.body = {
+        success: false,
+        message: error.message || "Session expired. Please log in.",
+      };
+    }
+  },
 
-        ctx.body = {
-          success: false,
-          message: error.message || "Login failed",
-        };
-      }
-    },
+  // ------------------------------------------
+  // LOGOUT
+  // ------------------------------------------
 
-    // ------------------------------------------
-    // CURRENT CUSTOMER
-    // ------------------------------------------
+  async logout(ctx) {
+    try {
+      const refreshToken = ctx.cookies.get(REFRESH_COOKIE);
+      let customerId: number | undefined;
 
-    async me(ctx) {
-      try {
-        const customer = await getAuthenticatedCustomer(ctx);
+      // Try to identify the current customer using the access cookie.
+      const accessToken = ctx.cookies.get(ACCESS_COOKIE);
 
-        ctx.body = {
-          success: true,
-          customer,
-        };
-      } catch (error: any) {
-        ctx.status = 401;
+      if (accessToken) {
+        try {
+          const customer = await getCustomerService().authenticate(accessToken);
 
-        ctx.body = {
-          success: false,
-          message: error.message || "Unauthorized",
-        };
-      }
-    },
-
-    // ------------------------------------------
-    // UPDATE PROFILE
-    // ------------------------------------------
-
-    async updateProfile(ctx) {
-      try {
-        const customer = await getAuthenticatedCustomer(ctx);
-
-        const updatedCustomer =
-          await getCustomerService().updateProfile(
-            customer.id,
-            ctx.request.body || {}
-          );
-
-        ctx.body = {
-          success: true,
-          message: "Profile updated successfully",
-          customer: updatedCustomer,
-        };
-      } catch (error: any) {
-        ctx.status = error.message?.includes("Authentication")
-          ? 401
-          : 400;
-
-        ctx.body = {
-          success: false,
-          message: error.message || "Unable to update profile",
-        };
-      }
-    },
-
-    // ------------------------------------------
-    // REFRESH ACCESS TOKEN
-    // ------------------------------------------
-
-    async refresh(ctx) {
-      try {
-        const refreshToken = ctx.cookies.get(REFRESH_COOKIE);
-
-        if (!refreshToken) {
-          throw new Error("Refresh session not found. Please log in.");
+          customerId = customer.id;
+        } catch {
+          // Access token may have expired.
+          // The refresh token can still identify the session.
         }
-
-        const tokens = await getCustomerService().refresh(
-          refreshToken
-        );
-
-        // Refresh-token rotation:
-        // Old refresh token is replaced by a new one.
-        setAuthCookies(ctx, tokens);
-
-        ctx.body = {
-          success: true,
-          message: "Session refreshed successfully",
-          customer: tokens.customer,
-        };
-      } catch (error: any) {
-        clearAuthCookies(ctx);
-
-        ctx.status = 401;
-
-        ctx.body = {
-          success: false,
-          message: error.message || "Session expired. Please log in.",
-        };
       }
-    },
 
-    // ------------------------------------------
-    // LOGOUT
-    // ------------------------------------------
+      await getCustomerService().logout(refreshToken, customerId);
 
-    async logout(ctx) {
-      try {
-        const refreshToken = ctx.cookies.get(REFRESH_COOKIE);
-        let customerId: number | undefined;
+      clearAuthCookies(ctx);
 
-        // Try to identify the current customer using the access cookie.
-        const accessToken = ctx.cookies.get(ACCESS_COOKIE);
+      ctx.body = {
+        success: true,
+        message: "Logged out successfully",
+      };
+    } catch (error: any) {
+      // Always clear browser cookies even if revocation fails.
+      clearAuthCookies(ctx);
 
-        if (accessToken) {
-          try {
-            const customer =
-              await getCustomerService().authenticate(accessToken);
+      ctx.status = 400;
 
-            customerId = customer.id;
-          } catch {
-            // Access token may have expired.
-            // The refresh token can still identify the session.
-          }
-        }
+      ctx.body = {
+        success: false,
+        message: error.message || "Logout failed",
+      };
+    }
+  },
 
-        await getCustomerService().logout(
-          refreshToken,
-          customerId
-        );
+  // ------------------------------------------
+  // FORGOT PASSWORD
+  // ------------------------------------------
 
-        clearAuthCookies(ctx);
+  async forgotPassword(ctx) {
+    try {
+      const { email } = ctx.request.body || {};
 
-        ctx.body = {
-          success: true,
-          message: "Logged out successfully",
-        };
-      } catch (error: any) {
-        // Always clear browser cookies even if revocation fails.
-        clearAuthCookies(ctx);
+      const result = await getCustomerService().forgotPassword(email);
 
+      ctx.body = {
+        success: true,
+        ...result,
+      };
+    } catch (error: any) {
+      ctx.status = 400;
+
+      ctx.body = {
+        success: false,
+        message: error.message || "Unable to process request",
+      };
+    }
+  },
+
+  // ------------------------------------------
+  // CHECK EMAIL REGISTRATION
+  // ------------------------------------------
+
+  async checkEmail(ctx) {
+    try {
+      const email = String(ctx.query.email || "")
+        .trim()
+        .toLowerCase();
+
+      if (!email) {
         ctx.status = 400;
-
         ctx.body = {
           success: false,
-          message: error.message || "Logout failed",
+          message: "Email is required",
         };
+        return;
       }
-    },
 
-    // ------------------------------------------
-    // FORGOT PASSWORD
-    // ------------------------------------------
+      const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-    async forgotPassword(ctx) {
-      try {
-        const { email } = ctx.request.body || {};
-
-        const result =
-          await getCustomerService().forgotPassword(email);
-
-        ctx.body = {
-          success: true,
-          ...result,
-        };
-      } catch (error: any) {
+      if (!emailRegex.test(email)) {
         ctx.status = 400;
-
         ctx.body = {
           success: false,
-          message: error.message || "Unable to process request",
+          message: "Please enter a valid email address",
         };
+        return;
       }
-    },
 
-    // ------------------------------------------
-    // RESET PASSWORD
-    // ------------------------------------------
+      const customer = await strapi.db.query(CUSTOMER_UID).findOne({
+        where: {
+          email: {
+            $eqi: email,
+          },
+        },
+        select: ["id"],
+      });
 
-    async resetPassword(ctx) {
-      try {
-        const {
-          token,
-          newPassword,
-          confirmPassword,
-        } = ctx.request.body || {};
+      ctx.body = {
+        success: true,
+        exists: Boolean(customer),
+      };
+    } catch (error: any) {
+      strapi.log.error("Customer email check failed:", error);
 
-        const result =
-          await getCustomerService().resetPassword(
-            token,
-            newPassword,
-            confirmPassword
-          );
+      ctx.status = 500;
+      ctx.body = {
+        success: false,
+        message: "Unable to verify email. Please try again.",
+      };
+    }
+  },
 
-        // A password reset revokes the refresh session.
-        clearAuthCookies(ctx);
+  // ------------------------------------------
+  // RESET PASSWORD
+  // ------------------------------------------
 
-        ctx.body = {
-          success: true,
-          ...result,
-        };
-      } catch (error: any) {
-        ctx.status = 400;
+  async resetPassword(ctx) {
+    try {
+      const { token, newPassword, confirmPassword } = ctx.request.body || {};
 
-        ctx.body = {
-          success: false,
-          message: error.message || "Password reset failed",
-        };
-      }
-    },
-  })
-);
+      const result = await getCustomerService().resetPassword(
+        token,
+        newPassword,
+        confirmPassword,
+      );
+
+      // A password reset revokes the refresh session.
+      clearAuthCookies(ctx);
+
+      ctx.body = {
+        success: true,
+        ...result,
+      };
+    } catch (error: any) {
+      ctx.status = 400;
+
+      ctx.body = {
+        success: false,
+        message: error.message || "Password reset failed",
+      };
+    }
+  },
+}));

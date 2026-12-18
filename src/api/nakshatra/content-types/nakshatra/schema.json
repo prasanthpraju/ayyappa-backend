@@ -1,4 +1,3 @@
-
 {
   "kind": "collectionType",
   "collectionName": "nakshatras",
@@ -8,17 +7,28 @@
     "displayName": "Nakshatra"
   },
   "options": {
-    "draftAndPublish": false
+    "draftAndPublish": true
   },
   "pluginOptions": {},
   "attributes": {
     "name": {
       "type": "string",
-      "required": true
+      "required": true,
+      "unique": true
+    },
+    "nameTamil": {
+      "type": "string"
+    },
+    "nameEnglish": {
+      "type": "string"
     },
     "isActive": {
       "type": "boolean",
       "default": true
+    },
+    "sortOrder": {
+      "type": "integer",
+      "default": 0
     },
     "bookingItems": {
       "type": "relation",

@@ -84,3 +84,11 @@
 @source not "D:/Ayyappa Kshetram/temple-backend/node_modules/@strapi/plugin-users-permissions/dist/admin/**/*.stories.*";
 @source not "D:/Ayyappa Kshetram/temple-backend/node_modules/@strapi/plugin-users-permissions/dist/admin/**/*.d.ts";
 @source not "D:/Ayyappa Kshetram/temple-backend/node_modules/@strapi/plugin-users-permissions/dist/admin/**/*.map";
+@source "D:/Ayyappa Kshetram/temple-backend/src/admin";
+@source not "D:/Ayyappa Kshetram/temple-backend/src/admin/**/node_modules/**";
+@source not "D:/Ayyappa Kshetram/temple-backend/src/admin/**/__tests__/**";
+@source not "D:/Ayyappa Kshetram/temple-backend/src/admin/**/*.test.*";
+@source not "D:/Ayyappa Kshetram/temple-backend/src/admin/**/*.spec.*";
+@source not "D:/Ayyappa Kshetram/temple-backend/src/admin/**/*.stories.*";
+@source not "D:/Ayyappa Kshetram/temple-backend/src/admin/**/*.d.ts";
+@source not "D:/Ayyappa Kshetram/temple-backend/src/admin/**/*.map";

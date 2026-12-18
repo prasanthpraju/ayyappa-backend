@@ -1,3 +1,4 @@
+
 {
   "kind": "collectionType",
   "collectionName": "booking_items",
@@ -11,28 +12,19 @@
   },
   "pluginOptions": {},
   "attributes": {
-    "quantity": {
-      "type": "integer",
-      "required": true,
-      "default": 1
-    },
-    "unitPrice": {
-      "type": "decimal",
-      "required": true
-    },
-    "lineTotal": {
-      "type": "decimal",
-      "required": true
-    },
-    "devoteeName": {
+    "offeringName": {
       "type": "string",
       "required": true
     },
-    "nakshatra": {
-      "type": "relation",
-      "relation": "manyToOne",
-      "target": "api::nakshatra.nakshatra",
-      "inversedBy": "bookingItems"
+    "unitPrice": {
+      "type": "decimal",
+      "required": true,
+      "min": 0
+    },
+    "lineTotal": {
+      "type": "decimal",
+      "required": true,
+      "min": 0
     },
     "offering": {
       "type": "relation",
@@ -40,23 +32,17 @@
       "target": "api::offering.offering",
       "inversedBy": "bookingItems"
     },
-    "booking": {
-      "type": "relation",
-      "relation": "manyToOne",
-      "target": "api::booking.booking",
-      "inversedBy": "items"
-    },
-    "schedules": {
-      "type": "relation",
-      "relation": "oneToMany",
-      "target": "api::booking-schedule.booking-schedule",
-      "mappedBy": "bookingItem"
-    },
     "nakshatra": {
       "type": "relation",
       "relation": "manyToOne",
       "target": "api::nakshatra.nakshatra",
       "inversedBy": "bookingItems"
+    },
+    "booking": {
+      "type": "relation",
+      "relation": "manyToOne",
+      "target": "api::booking.booking",
+      "inversedBy": "items"
     }
   }
 }

@@ -1,4 +1,3 @@
-
 export default {
   routes: [
     {
@@ -57,6 +56,16 @@ export default {
         auth: false,
       },
     },
+
+    {
+      method: "GET",
+      path: "/customers/check-email",
+      handler: "customer.checkEmail",
+      config: {
+        auth: false,
+      },
+    },
+
     {
       method: "POST",
       path: "/customers/reset-password",

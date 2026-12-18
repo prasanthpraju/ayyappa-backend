@@ -5,13 +5,20 @@ const config: Core.Config.Middlewares = [
   "strapi::logger",
   "strapi::errors",
   "strapi::security",
+
   {
     name: "strapi::cors",
     config: {
+      enabled: true,
+
       origin: [
-        process.env.CUSTOMER_FRONTEND_URL || "http://localhost:3000",
+        "http://192.168.1.9:3000",
+        "http://localhost:3000",
+        "http://127.0.0.1:3000",
       ],
+
       credentials: true,
+
       methods: [
         "GET",
         "POST",
@@ -21,14 +28,18 @@ const config: Core.Config.Middlewares = [
         "HEAD",
         "OPTIONS",
       ],
+
       headers: [
         "Content-Type",
         "Authorization",
         "Origin",
         "Accept",
       ],
+
+      keepHeaderOnError: true,
     },
   },
+
   "strapi::poweredBy",
   "strapi::query",
   "strapi::body",

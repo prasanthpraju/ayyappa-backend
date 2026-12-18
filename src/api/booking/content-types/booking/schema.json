@@ -1,4 +1,3 @@
-
 {
   "kind": "collectionType",
   "collectionName": "bookings",
@@ -21,45 +20,32 @@
       "type": "date",
       "required": true
     },
-    "bookingType": {
-      "type": "enumeration",
-      "required": true,
-      "enum": [
-        "SINGLE_DAY",
-        "MULTIPLE_DAY"
-      ]
+    "devoteeName": {
+      "type": "string",
+      "required": true
+    },
+    "devoteePhone": {
+      "type": "string"
     },
     "bookingStatus": {
       "type": "enumeration",
-      "required": true,
-      "default": "PENDING",
       "enum": [
         "PENDING",
         "CONFIRMED",
         "CANCELLED",
         "COMPLETED"
-      ]
+      ],
+      "default": "PENDING",
+      "required": true
     },
     "totalAmount": {
       "type": "decimal",
-      "required": true
+      "required": true,
+      "min": 0
     },
-    "customer": {
-      "type": "relation",
-      "relation": "manyToOne",
-      "target": "api::customer.customer",
-      "inversedBy": "bookings"
-    },
-    "customerName": {
-      "type": "string",
-      "required": true
-    },
-    "customerPhone": {
-      "type": "string",
-      "required": true
-    },
-    "endDate": {
-      "type": "date"
+    "customerId": {
+      "type": "integer",
+      "required": false
     },
     "items": {
       "type": "relation",
