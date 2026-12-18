@@ -1,4 +1,3 @@
-
 import type { Core } from "@strapi/strapi";
 
 const config: Core.Config.Middlewares = [
@@ -12,6 +11,9 @@ const config: Core.Config.Middlewares = [
       enabled: true,
 
       origin: [
+        "https://api.sriayyappakshetram.com",
+        "https://sriayyappakshetram.com",
+
         "http://192.168.1.9:3000",
         "http://localhost:3000",
         "http://127.0.0.1:3000",
@@ -19,22 +21,9 @@ const config: Core.Config.Middlewares = [
 
       credentials: true,
 
-      methods: [
-        "GET",
-        "POST",
-        "PUT",
-        "PATCH",
-        "DELETE",
-        "HEAD",
-        "OPTIONS",
-      ],
+      methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"],
 
-      headers: [
-        "Content-Type",
-        "Authorization",
-        "Origin",
-        "Accept",
-      ],
+      headers: ["Content-Type", "Authorization", "Origin", "Accept"],
 
       keepHeaderOnError: true,
     },
