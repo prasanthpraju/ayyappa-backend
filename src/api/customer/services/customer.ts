@@ -1,3 +1,4 @@
+
 import { factories } from "@strapi/strapi";
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
@@ -453,6 +454,66 @@ export default factories.createCoreService(
       });
 
       return sanitizeCustomer(updatedCustomer);
+    },
+
+    // ------------------------------------------
+    // CHANGE PASSWORD (AUTHENTICATED CUSTOMER)
+    // ------------------------------------------
+
+    async changePassword(
+      customerId: number,
+      currentPassword: string,
+      newPassword: string,
+      confirmPassword: string
+    ) {
+      if (!customerId || !currentPassword || !newPassword || !confirmPassword) {
+        throw new Error("All password fields are required");
+      }
+
+      if (newPassword !== confirmPassword) {
+        throw new Error("New password and confirmation do not match");
+      }
+
+      if (newPassword.length < 8) {
+        throw new Error("New password must contain at least 8 characters");
+      }
+
+      if (currentPassword === newPassword) {
+        throw new Error("New password must be different from your current password");
+      }
+
+      const customer = await strapi.db.query(CUSTOMER_UID).findOne({
+        where: { id: customerId },
+      });
+
+      if (!customer || !customer.isActive || !customer.password) {
+        throw new Error("Customer account not found or inactive");
+      }
+
+      const currentPasswordMatches = await bcrypt.compare(
+        currentPassword,
+        customer.password
+      );
+
+      if (!currentPasswordMatches) {
+        throw new Error("Your current password is incorrect");
+      }
+
+      const hashedPassword = await bcrypt.hash(newPassword, 12);
+
+      await strapi.db.query(CUSTOMER_UID).update({
+        where: { id: customerId },
+        data: {
+          password: hashedPassword,
+          refreshTokenHash: null,
+          passwordResetToken: null,
+          passwordResetExpires: null,
+        },
+      });
+
+      return {
+        message: "Password changed successfully. Please log in again.",
+      };
     },
 
     // ------------------------------------------

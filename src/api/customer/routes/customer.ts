@@ -65,7 +65,14 @@ export default {
         auth: false,
       },
     },
-
+    {
+      method: "POST",
+      path: "/customers/change-password",
+      handler: "customer.changePassword",
+      config: {
+        auth: false,
+      },
+    },
     {
       method: "POST",
       path: "/customers/reset-password",

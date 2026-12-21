@@ -90,11 +90,72 @@ const formatDonationType = (value?: string) => {
 
 export default factories.createCoreService(PAYMENT_UID, ({ strapi }) => {
   // ------------------------------------------
-  // ADMIN EMAIL
+  // TEMPLE & ADMIN CONFIG
   // ------------------------------------------
+
+  const TEMPLE_NAME = "Sri Ayyappa Kshetram";
+  const TEMPLE_ADDRESS =
+    process.env.TEMPLE_ADDRESS?.trim() || "Sri Ayyappa Kshetram, Chennai";
+  const TEMPLE_EMAIL =
+    process.env.TEMPLE_EMAIL?.trim() || process.env.ADMIN_EMAIL?.trim() || "";
 
   const getAdminEmail = (): string => {
     return process.env.ADMIN_EMAIL?.trim() || "";
+  };
+
+  // Used ONLY inside PDF receipts
+  const getLogoPath = () => path.resolve(process.cwd(), "public", "logo.jpg");
+
+  // Clean text-only email header (NO image attachment)
+  const buildEmailHeader = (title: string, color = "#791728") => {
+    return `
+      <div style="text-align:center;padding-bottom:16px;margin-bottom:22px;border-bottom:2px solid #B68B35;">
+        <h2 style="color:${color};margin:0;font-size:20px;letter-spacing:0.5px;">
+          ${escapeHtml(title)}
+        </h2>
+        <p style="color:#666;font-size:12px;margin:4px 0 0 0;">
+          ${escapeHtml(TEMPLE_NAME)}
+        </p>
+      </div>
+    `;
+  };
+
+  // ------------------------------------------
+  // SHARED EMAIL SENDER (NO LOGO ATTACHMENT)
+  // ------------------------------------------
+
+  const sendRawEmail = async ({
+    to,
+    subject,
+    text,
+    html,
+    attachments,
+    logPrefix = "[EMAIL]",
+  }: {
+    to: string;
+    subject: string;
+    text: string;
+    html: string;
+    attachments?: any[];
+    logPrefix?: string;
+  }) => {
+    if (!to) {
+      throw new Error("Recipient email is missing.");
+    }
+
+    const result = await strapi
+      .plugin("email")
+      .service("email")
+      .send({
+        to,
+        subject,
+        text,
+        html,
+        ...(attachments?.length ? { attachments } : {}),
+      });
+
+    strapi.log.info(`${logPrefix} Email sent: ${to}`);
+    return result;
   };
 
   // ------------------------------------------
@@ -119,32 +180,24 @@ export default factories.createCoreService(PAYMENT_UID, ({ strapi }) => {
     }
 
     try {
-      const result = await strapi
-        .plugin("email")
-        .service("email")
-        .send({
-          to: customerEmail,
-          subject,
-          text,
-          html,
-          ...(attachments?.length ? { attachments } : {}),
-        });
-
-      strapi.log.info(`[PAYMENT EMAIL] Customer email sent: ${customerEmail}`);
-
-      return result;
+      return await sendRawEmail({
+        to: customerEmail,
+        subject,
+        text,
+        html,
+        attachments,
+        logPrefix: "[PAYMENT EMAIL]",
+      });
     } catch (error: any) {
       strapi.log.error(
         `[PAYMENT EMAIL] Customer email failed: ${error?.message || error}`,
       );
-
       throw error;
     }
   };
 
   // ------------------------------------------
   // SEND ADMIN NEW BOOKING EMAIL
-  // Used when customer submits payment proof.
   // ------------------------------------------
 
   const sendAdminBookingEmail = async ({
@@ -216,109 +269,56 @@ Sri Ayyappa Kshetram
     const html = `
 <div style="font-family:Arial,sans-serif;background:#f4f4f4;padding:24px">
   <div style="max-width:700px;margin:auto;background:#fff;padding:28px;border-radius:10px">
-
-    <h2 style="color:#791728;margin-top:0">
-      NEW BOOKING RECEIVED
-    </h2>
+    ${buildEmailHeader("NEW BOOKING RECEIVED", "#791728")}
 
     <p>
       A new devotee booking has been received with payment proof.
       Please review the details below.
     </p>
 
-    <h3 style="color:#791728;margin-top:25px">
-      Customer Details
-    </h3>
-
+    <h3 style="color:#791728;margin-top:25px">Customer Details</h3>
     <table style="width:100%;border-collapse:collapse">
       <tr>
-        <td style="padding:10px;border-bottom:1px solid #eee">
-          Customer Name
-        </td>
-        <td style="padding:10px;border-bottom:1px solid #eee">
-          <b>${escapeHtml(customer?.fullName || "Devotee")}</b>
-        </td>
+        <td style="padding:10px;border-bottom:1px solid #eee">Customer Name</td>
+        <td style="padding:10px;border-bottom:1px solid #eee"><b>${escapeHtml(customer?.fullName || "Devotee")}</b></td>
       </tr>
-
       <tr>
-        <td style="padding:10px;border-bottom:1px solid #eee">
-          Phone Number
-        </td>
-        <td style="padding:10px;border-bottom:1px solid #eee">
-          ${escapeHtml(customer?.phoneNumber || "Not provided")}
-        </td>
+        <td style="padding:10px;border-bottom:1px solid #eee">Phone Number</td>
+        <td style="padding:10px;border-bottom:1px solid #eee">${escapeHtml(customer?.phoneNumber || "Not provided")}</td>
       </tr>
-
       <tr>
-        <td style="padding:10px;border-bottom:1px solid #eee">
-          Email
-        </td>
-        <td style="padding:10px;border-bottom:1px solid #eee">
-          ${escapeHtml(customer?.email || payment.customerEmail)}
-        </td>
+        <td style="padding:10px;border-bottom:1px solid #eee">Email</td>
+        <td style="padding:10px;border-bottom:1px solid #eee">${escapeHtml(customer?.email || payment.customerEmail)}</td>
       </tr>
-
       <tr>
-        <td style="padding:10px;border-bottom:1px solid #eee">
-          Customer ID
-        </td>
-        <td style="padding:10px;border-bottom:1px solid #eee">
-          ${escapeHtml(payment.customerId)}
-        </td>
+        <td style="padding:10px;border-bottom:1px solid #eee">Customer ID</td>
+        <td style="padding:10px;border-bottom:1px solid #eee">${escapeHtml(payment.customerId)}</td>
       </tr>
     </table>
 
-    <h3 style="color:#791728;margin-top:25px">
-      Booking Details
-    </h3>
-
+    <h3 style="color:#791728;margin-top:25px">Booking Details</h3>
     ${bookingHtml}
 
-    <h3 style="color:#791728;margin-top:25px">
-      Payment Details
-    </h3>
-
+    <h3 style="color:#791728;margin-top:25px">Payment Details</h3>
     <table style="width:100%;border-collapse:collapse">
       <tr>
-        <td style="padding:10px;border-bottom:1px solid #eee">
-          Payment Number
-        </td>
-        <td style="padding:10px;border-bottom:1px solid #eee">
-          <b>${escapeHtml(payment.paymentNumber)}</b>
-        </td>
+        <td style="padding:10px;border-bottom:1px solid #eee">Payment Number</td>
+        <td style="padding:10px;border-bottom:1px solid #eee"><b>${escapeHtml(payment.paymentNumber)}</b></td>
       </tr>
-
       <tr>
-        <td style="padding:10px;border-bottom:1px solid #eee">
-          Amount
-        </td>
-        <td style="padding:10px;border-bottom:1px solid #eee">
-          <b>${money(payment.amount)}</b>
-        </td>
+        <td style="padding:10px;border-bottom:1px solid #eee">Amount</td>
+        <td style="padding:10px;border-bottom:1px solid #eee"><b>${money(payment.amount)}</b></td>
       </tr>
-
       <tr>
-        <td style="padding:10px;border-bottom:1px solid #eee">
-          Transaction ID / UTR
-        </td>
-        <td style="padding:10px;border-bottom:1px solid #eee">
-          ${escapeHtml(payment.transactionId || "Not provided")}
-        </td>
+        <td style="padding:10px;border-bottom:1px solid #eee">Transaction ID / UTR</td>
+        <td style="padding:10px;border-bottom:1px solid #eee">${escapeHtml(payment.transactionId || "Not provided")}</td>
       </tr>
-
       <tr>
-        <td style="padding:10px;border-bottom:1px solid #eee">
-          Payment Status
-        </td>
-        <td style="padding:10px;border-bottom:1px solid #eee">
-          <b style="color:#b7791f">PENDING VERIFICATION</b>
-        </td>
+        <td style="padding:10px;border-bottom:1px solid #eee">Payment Status</td>
+        <td style="padding:10px;border-bottom:1px solid #eee"><b style="color:#b7791f">PENDING VERIFICATION</b></td>
       </tr>
-
       <tr>
-        <td style="padding:10px;border-bottom:1px solid #eee">
-          Payment Screenshot
-        </td>
+        <td style="padding:10px;border-bottom:1px solid #eee">Payment Screenshot</td>
         <td style="padding:10px;border-bottom:1px solid #eee">
           ${
             payment.paymentScreenshot
@@ -337,30 +337,23 @@ Sri Ayyappa Kshetram
       </p>
     </div>
 
-    <p style="margin-top:25px">
-      Sri Ayyappa Kshetram
-    </p>
-
+    <p style="margin-top:25px">Sri Ayyappa Kshetram</p>
   </div>
-</div>
-`;
+</div>`;
 
     try {
-      await strapi.plugin("email").service("email").send({
+      await sendRawEmail({
         to: admin,
         subject,
         text,
         html,
+        logPrefix: "[ADMIN BOOKING EMAIL]",
       });
-
-      strapi.log.info(`[ADMIN BOOKING EMAIL] Sent successfully to ${admin}`);
-
       return true;
     } catch (error: any) {
       strapi.log.error(
         `[ADMIN BOOKING EMAIL] Failed: ${error?.message || error}`,
       );
-
       return false;
     }
   };
@@ -401,7 +394,7 @@ Sri Ayyappa Kshetram
     const html = `
 <div style="font-family:Arial,sans-serif;background:#f6f6f6;padding:24px">
   <div style="max-width:650px;margin:auto;background:#fff;padding:26px;border-radius:10px">
-    <h2 style="color:#791728">Donation Payment Proof Submitted</h2>
+    ${buildEmailHeader("Donation Payment Proof Submitted", "#791728")}
 
     <p>Hello ${escapeHtml(donation.donorName || "Devotee")},</p>
 
@@ -446,23 +439,18 @@ Sri Ayyappa Kshetram
 </div>`;
 
     try {
-      await strapi.plugin("email").service("email").send({
+      await sendRawEmail({
         to: donation.email,
         subject,
         text,
         html,
+        logPrefix: "[DONATION EMAIL]",
       });
-
-      strapi.log.info(
-        `[DONATION EMAIL] Donor received email sent: ${donation.email}`,
-      );
-
       return true;
     } catch (error: any) {
       strapi.log.error(
         `[DONATION EMAIL] Donor received email failed: ${error?.message || error}`,
       );
-
       return false;
     }
   };
@@ -524,7 +512,7 @@ Sri Ayyappa Kshetram
     const html = `
 <div style="font-family:Arial,sans-serif;background:#f4f4f4;padding:24px">
   <div style="max-width:700px;margin:auto;background:#fff;padding:28px;border-radius:10px">
-    <h2 style="color:#791728;margin-top:0">NEW DONATION RECEIVED</h2>
+    ${buildEmailHeader("NEW DONATION RECEIVED", "#791728")}
 
     <p>A new guest donation has been submitted with payment proof. Please review the details below.</p>
 
@@ -594,21 +582,18 @@ Sri Ayyappa Kshetram
 </div>`;
 
     try {
-      await strapi.plugin("email").service("email").send({
+      await sendRawEmail({
         to: admin,
         subject,
         text,
         html,
+        logPrefix: "[ADMIN DONATION EMAIL]",
       });
-
-      strapi.log.info(`[ADMIN DONATION EMAIL] Sent successfully to ${admin}`);
-
       return true;
     } catch (error: any) {
       strapi.log.error(
         `[ADMIN DONATION EMAIL] Failed: ${error?.message || error}`,
       );
-
       return false;
     }
   };
@@ -653,7 +638,7 @@ Sri Ayyappa Kshetram
     const html = `
 <div style="font-family:Arial,sans-serif;background:#f6f6f6;padding:24px">
   <div style="max-width:650px;margin:auto;background:#fff;padding:26px;border-radius:10px">
-    <h2 style="color:#278348">Donation Verified Successfully</h2>
+    ${buildEmailHeader("Donation Verified Successfully", "#278348")}
 
     <p>Hello ${escapeHtml(donation.donorName || "Devotee")},</p>
 
@@ -702,33 +687,25 @@ Sri Ayyappa Kshetram
 </div>`;
 
     try {
-      await strapi
-        .plugin("email")
-        .service("email")
-        .send({
-          to: donation.email,
-          subject,
-          text,
-          html,
-          attachments: [
-            {
-              filename: `${donation.donationNumber}-receipt.pdf`,
-              content: receipt,
-              contentType: "application/pdf",
-            },
-          ],
-        });
-
-      strapi.log.info(
-        `[DONATION VERIFY] Donor confirmation email sent: ${donation.email}`,
-      );
-
+      await sendRawEmail({
+        to: donation.email,
+        subject,
+        text,
+        html,
+        attachments: [
+          {
+            filename: `${donation.donationNumber}-receipt.pdf`,
+            content: receipt,
+            contentType: "application/pdf",
+          },
+        ],
+        logPrefix: "[DONATION VERIFY]",
+      });
       return true;
     } catch (error: any) {
       strapi.log.error(
         `[DONATION VERIFY] Donor confirmation email failed: ${error?.message || error}`,
       );
-
       return false;
     }
   };
@@ -749,9 +726,7 @@ Sri Ayyappa Kshetram
     const admin = getAdminEmail();
 
     if (!admin) {
-      strapi.log.error(
-        "[DONATION VERIFY] ADMIN_EMAIL is missing in .env",
-      );
+      strapi.log.error("[DONATION VERIFY] ADMIN_EMAIL is missing in .env");
       return false;
     }
 
@@ -794,7 +769,7 @@ Sri Ayyappa Kshetram
     const html = `
 <div style="font-family:Arial,sans-serif;background:#f4f4f4;padding:24px">
   <div style="max-width:700px;margin:auto;background:#fff;padding:28px;border-radius:10px">
-    <h2 style="color:#278348;margin-top:0">Donation Verified Successfully</h2>
+    ${buildEmailHeader("Donation Verified Successfully", "#278348")}
 
     <p>A donation payment has been verified and confirmed.</p>
 
@@ -857,33 +832,25 @@ Sri Ayyappa Kshetram
 </div>`;
 
     try {
-      await strapi
-        .plugin("email")
-        .service("email")
-        .send({
-          to: admin,
-          subject,
-          text,
-          html,
-          attachments: [
-            {
-              filename: `${donation.donationNumber}-receipt.pdf`,
-              content: receipt,
-              contentType: "application/pdf",
-            },
-          ],
-        });
-
-      strapi.log.info(
-        `[DONATION VERIFY] Admin confirmation email sent: ${admin}`,
-      );
-
+      await sendRawEmail({
+        to: admin,
+        subject,
+        text,
+        html,
+        attachments: [
+          {
+            filename: `${donation.donationNumber}-receipt.pdf`,
+            content: receipt,
+            contentType: "application/pdf",
+          },
+        ],
+        logPrefix: "[DONATION VERIFY ADMIN]",
+      });
       return true;
     } catch (error: any) {
       strapi.log.error(
         `[DONATION VERIFY] Admin confirmation email failed: ${error?.message || error}`,
       );
-
       return false;
     }
   };
@@ -923,7 +890,7 @@ Sri Ayyappa Kshetram
     const html = `
 <div style="font-family:Arial,sans-serif;background:#f6f6f6;padding:24px">
   <div style="max-width:650px;margin:auto;background:#fff;padding:26px;border-radius:10px">
-    <h2 style="color:#b42318">Donation Payment Could Not Be Verified</h2>
+    ${buildEmailHeader("Donation Payment Could Not Be Verified", "#b42318")}
 
     <p>Hello ${escapeHtml(donation.donorName || "Devotee")},</p>
 
@@ -966,23 +933,18 @@ Sri Ayyappa Kshetram
 </div>`;
 
     try {
-      await strapi.plugin("email").service("email").send({
+      await sendRawEmail({
         to: donation.email,
         subject,
         text,
         html,
+        logPrefix: "[DONATION REJECT]",
       });
-
-      strapi.log.info(
-        `[DONATION REJECT] Donor rejection email sent: ${donation.email}`,
-      );
-
       return true;
     } catch (error: any) {
       strapi.log.error(
         `[DONATION REJECT] Donor rejection email failed: ${error?.message || error}`,
       );
-
       return false;
     }
   };
@@ -999,9 +961,7 @@ Sri Ayyappa Kshetram
     const admin = getAdminEmail();
 
     if (!admin) {
-      strapi.log.error(
-        "[DONATION REJECT] ADMIN_EMAIL is missing in .env",
-      );
+      strapi.log.error("[DONATION REJECT] ADMIN_EMAIL is missing in .env");
       return false;
     }
 
@@ -1039,7 +999,7 @@ Sri Ayyappa Kshetram
     const html = `
 <div style="font-family:Arial,sans-serif;background:#f4f4f4;padding:24px">
   <div style="max-width:700px;margin:auto;background:#fff;padding:28px;border-radius:10px">
-    <h2 style="color:#b42318;margin-top:0">Donation Payment Rejected</h2>
+    ${buildEmailHeader("Donation Payment Rejected", "#b42318")}
 
     <p>A donation payment has been marked as rejected.</p>
 
@@ -1097,23 +1057,18 @@ Sri Ayyappa Kshetram
 </div>`;
 
     try {
-      await strapi.plugin("email").service("email").send({
+      await sendRawEmail({
         to: admin,
         subject,
         text,
         html,
+        logPrefix: "[DONATION REJECT ADMIN]",
       });
-
-      strapi.log.info(
-        `[DONATION REJECT] Admin rejection email sent: ${admin}`,
-      );
-
       return true;
     } catch (error: any) {
       strapi.log.error(
         `[DONATION REJECT] Admin rejection email failed: ${error?.message || error}`,
       );
-
       return false;
     }
   };
@@ -1215,7 +1170,6 @@ Sri Ayyappa Kshetram
                   Nakshatra: ${nakshatra}
                 </small>
               </td>
-
               <td style="padding:10px;text-align:right;border-bottom:1px solid #eee">
                 ${money(item.lineTotal)}
               </td>
@@ -1226,44 +1180,31 @@ Sri Ayyappa Kshetram
 
         return `
         <div style="margin-bottom:24px;padding:18px;background:#fafafa;border-radius:8px">
-
           <h3 style="color:#791728">
             Booking ${index + 1} - ${escapeHtml(booking.bookingNumber)}
           </h3>
-
           <p>
             <strong>Booking Date:</strong>
             ${escapeHtml(formatDate(booking.bookingDate))}
           </p>
-
           <div style="padding:15px;background:#fff;border:1px solid #eee;border-radius:8px">
-
-            <h4 style="color:#791728;margin-top:0">
-              Devotee Contact Details
-            </h4>
-
+            <h4 style="color:#791728;margin-top:0">Devotee Contact Details</h4>
             <p>
               <strong>Devotee Name:</strong>
               ${escapeHtml(booking.devoteeName || "Not provided")}
             </p>
-
             <p>
               <strong>Contact Number:</strong>
               ${escapeHtml(booking.devoteePhone || "Not provided")}
             </p>
-
           </div>
-
           <h4 style="color:#791728">Pooja Details</h4>
-
           <table style="width:100%;border-collapse:collapse">
             ${itemRows}
           </table>
-
           <p style="text-align:right">
             <strong>Booking Total: ${money(booking.totalAmount)}</strong>
           </p>
-
         </div>
       `;
       })
@@ -1306,7 +1247,7 @@ Booking Total: ${money(booking.totalAmount)}
       .join("\n");
 
   // ------------------------------------------
-  // GENERATE PDF RECEIPT (BOOKINGS)
+  // GENERATE PDF RECEIPT (BOOKINGS - WITH LOGO)
   // ------------------------------------------
 
   const generateReceipt = async (
@@ -1314,14 +1255,9 @@ Booking Total: ${money(booking.totalAmount)}
     customer: any,
     bookings: any[],
   ): Promise<Buffer> => {
-    const logoPath = path.resolve(
-      process.cwd(),
-      "public",
-      "assets",
-      "logo.jpg",
-    );
-
+    const logoPath = getLogoPath();
     const hasLogo = fs.existsSync(logoPath);
+    const status = String(payment.paymentStatus || VERIFIED);
 
     return new Promise((resolve, reject) => {
       const doc = new PDFDocument({
@@ -1330,7 +1266,7 @@ Booking Total: ${money(booking.totalAmount)}
         bufferPages: true,
         info: {
           Title: `Payment Receipt ${payment.paymentNumber}`,
-          Author: "Sri Ayyappa Kshetram",
+          Author: TEMPLE_NAME,
         },
       });
 
@@ -1354,19 +1290,33 @@ Booking Total: ${money(booking.totalAmount)}
         .fillColor(burgundy)
         .font("Helvetica-Bold")
         .fontSize(19)
-        .text("SRI AYYAPPA KSHETRAM", 130, 43);
+        .text("SRI AYYAPPA KSHETRAM", 130, 38);
+
+      doc
+        .fillColor("#555555")
+        .font("Helvetica")
+        .fontSize(9)
+        .text(TEMPLE_ADDRESS, 130, 61, { width: 410 });
+
+      if (TEMPLE_EMAIL) {
+        doc
+          .fillColor("#555555")
+          .font("Helvetica")
+          .fontSize(9)
+          .text(`Email: ${TEMPLE_EMAIL}`, 130, 74, { width: 410 });
+      }
 
       doc
         .fillColor("#666666")
-        .font("Helvetica")
+        .font("Helvetica-Bold")
         .fontSize(10)
-        .text("OFFICIAL PAYMENT RECEIPT", 130, 69);
+        .text("OFFICIAL PAYMENT RECEIPT", 130, 90);
 
       doc.moveDown(4);
 
       doc
-        .moveTo(45, 112)
-        .lineTo(550, 112)
+        .moveTo(45, 114)
+        .lineTo(550, 114)
         .strokeColor(gold)
         .lineWidth(2)
         .stroke();
@@ -1377,9 +1327,7 @@ Booking Total: ${money(booking.totalAmount)}
         .fillColor(burgundy)
         .font("Helvetica-Bold")
         .fontSize(17)
-        .text("PAYMENT RECEIPT", {
-          align: "center",
-        });
+        .text("PAYMENT RECEIPT", { align: "center" });
 
       doc.moveDown();
 
@@ -1392,9 +1340,7 @@ Booking Total: ${money(booking.totalAmount)}
           .fillColor("#333333")
           .font("Helvetica-Bold")
           .fontSize(9)
-          .text(`${label}: `, {
-            continued: true,
-          });
+          .text(`${label}: `, { continued: true });
 
         doc.font("Helvetica").text(String(value ?? "—"));
       };
@@ -1405,8 +1351,7 @@ Booking Total: ${money(booking.totalAmount)}
       detail("Email", customer?.email);
       detail("Phone", customer?.phoneNumber);
       detail("Transaction / UTR", payment.transactionId || "Not provided");
-      detail("Payment Status", "VERIFIED");
-
+      detail("Payment Status", status);
       detail(
         "Verification Date",
         new Date(payment.verifiedAt || Date.now()).toLocaleString("en-IN", {
@@ -1448,7 +1393,6 @@ Booking Total: ${money(booking.totalAmount)}
           }
 
           const offering = item.offeringName || item.offering?.name || "Pooja";
-
           const nakshatra = item.nakshatra?.name || "—";
 
           doc
@@ -1461,9 +1405,7 @@ Booking Total: ${money(booking.totalAmount)}
         });
 
         doc.moveDown(0.5);
-
         detail("Booking Total", money(booking.totalAmount));
-
         doc.moveDown();
       });
 
@@ -1483,9 +1425,7 @@ Booking Total: ${money(booking.totalAmount)}
         .fillColor(burgundy)
         .font("Helvetica-Bold")
         .fontSize(16)
-        .text(`TOTAL PAID: ${money(payment.amount)}`, {
-          align: "right",
-        });
+        .text(`TOTAL PAID: ${money(payment.amount)}`, { align: "right" });
 
       doc.moveDown(2);
 
@@ -1495,9 +1435,7 @@ Booking Total: ${money(booking.totalAmount)}
         .fontSize(9)
         .text(
           "This is a computer-generated receipt issued by Sri Ayyappa Kshetram.",
-          {
-            align: "center",
-          },
+          { align: "center" },
         );
 
       doc.moveDown(0.5);
@@ -1511,21 +1449,18 @@ Booking Total: ${money(booking.totalAmount)}
   };
 
   // ------------------------------------------
-  // GENERATE DONATION PDF RECEIPT
+  // GENERATE DONATION PDF RECEIPT (WITH LOGO)
   // ------------------------------------------
 
   const generateDonationReceipt = async (
     donation: any,
     payment: any,
   ): Promise<Buffer> => {
-    const logoPath = path.resolve(
-      process.cwd(),
-      "public",
-      "assets",
-      "logo.jpg",
-    );
-
+    const logoPath = getLogoPath();
     const hasLogo = fs.existsSync(logoPath);
+    const status = String(
+      payment.paymentStatus || donation.paymentStatus || VERIFIED,
+    );
 
     return new Promise((resolve, reject) => {
       const doc = new PDFDocument({
@@ -1534,7 +1469,7 @@ Booking Total: ${money(booking.totalAmount)}
         bufferPages: true,
         info: {
           Title: `Donation Receipt ${donation.donationNumber}`,
-          Author: "Sri Ayyappa Kshetram",
+          Author: TEMPLE_NAME,
         },
       });
 
@@ -1558,19 +1493,33 @@ Booking Total: ${money(booking.totalAmount)}
         .fillColor(burgundy)
         .font("Helvetica-Bold")
         .fontSize(19)
-        .text("SRI AYYAPPA KSHETRAM", 130, 43);
+        .text("SRI AYYAPPA KSHETRAM", 130, 38);
+
+      doc
+        .fillColor("#555555")
+        .font("Helvetica")
+        .fontSize(9)
+        .text(TEMPLE_ADDRESS, 130, 61, { width: 410 });
+
+      if (TEMPLE_EMAIL) {
+        doc
+          .fillColor("#555555")
+          .font("Helvetica")
+          .fontSize(9)
+          .text(`Email: ${TEMPLE_EMAIL}`, 130, 74, { width: 410 });
+      }
 
       doc
         .fillColor("#666666")
-        .font("Helvetica")
+        .font("Helvetica-Bold")
         .fontSize(10)
-        .text("OFFICIAL DONATION RECEIPT", 130, 69);
+        .text("OFFICIAL DONATION RECEIPT", 130, 90);
 
       doc.moveDown(4);
 
       doc
-        .moveTo(45, 112)
-        .lineTo(550, 112)
+        .moveTo(45, 114)
+        .lineTo(550, 114)
         .strokeColor(gold)
         .lineWidth(2)
         .stroke();
@@ -1581,9 +1530,7 @@ Booking Total: ${money(booking.totalAmount)}
         .fillColor(burgundy)
         .font("Helvetica-Bold")
         .fontSize(17)
-        .text("DONATION RECEIPT", {
-          align: "center",
-        });
+        .text("DONATION RECEIPT", { align: "center" });
 
       doc.moveDown(1.5);
 
@@ -1596,9 +1543,7 @@ Booking Total: ${money(booking.totalAmount)}
           .fillColor("#333333")
           .font("Helvetica-Bold")
           .fontSize(10)
-          .text(`${label}: `, {
-            continued: true,
-          });
+          .text(`${label}: `, { continued: true });
 
         doc.font("Helvetica").text(String(value ?? "—"));
         doc.moveDown(0.35);
@@ -1612,7 +1557,7 @@ Booking Total: ${money(booking.totalAmount)}
       detail("Donation Purpose", formatDonationType(donation.donationType));
       detail("Amount", money(donation.amount ?? payment.amount));
       detail("Transaction ID / UTR", payment.transactionId || "Not provided");
-      detail("Payment Status", "VERIFIED");
+      detail("Payment Status", status);
       detail(
         "Verification Date",
         new Date(
@@ -1648,18 +1593,14 @@ Booking Total: ${money(booking.totalAmount)}
         .fontSize(9)
         .text(
           "This is a computer-generated donation receipt issued by Sri Ayyappa Kshetram.",
-          {
-            align: "center",
-          },
+          { align: "center" },
         );
 
       doc.moveDown(0.5);
 
       doc.text(
         "Thank you for your generous contribution. Swamiye Saranam Ayyappa.",
-        {
-          align: "center",
-        },
+        { align: "center" },
       );
 
       doc.end();
@@ -1681,7 +1622,6 @@ Booking Total: ${money(booking.totalAmount)}
       ];
 
       const transactionId = input.transactionId?.trim() || "";
-
       const screenshotId = input.screenshotId;
 
       if (!customer?.id || !customer?.email) {
@@ -1698,9 +1638,7 @@ Booking Total: ${money(booking.totalAmount)}
 
       const bookings = await strapi.documents(BOOKING_UID).findMany({
         filters: {
-          documentId: {
-            $in: bookingDocumentIds,
-          },
+          documentId: { $in: bookingDocumentIds },
           customerId: customer.id,
         },
         fields: [
@@ -1731,10 +1669,6 @@ Booking Total: ${money(booking.totalAmount)}
         throw new Error("Invalid payment amount.");
       }
 
-      // ------------------------------------------
-      // GET DEVOTEE DETAILS FROM BOOKINGS
-      // ------------------------------------------
-
       const devoteeNames = [
         ...new Set(
           bookings
@@ -1753,19 +1687,13 @@ Booking Total: ${money(booking.totalAmount)}
 
       const existingPayments = await strapi.documents(PAYMENT_UID).findMany({
         filters: {
-          paymentStatus: {
-            $in: [PENDING, VERIFIED],
-          },
+          paymentStatus: { $in: [PENDING, VERIFIED] },
           bookings: {
-            documentId: {
-              $in: bookingDocumentIds,
-            },
+            documentId: { $in: bookingDocumentIds },
           },
         },
         populate: {
-          bookings: {
-            fields: ["documentId"],
-          },
+          bookings: { fields: ["documentId"] },
         },
       });
 
@@ -1773,7 +1701,6 @@ Booking Total: ${money(booking.totalAmount)}
         const ids = (payment.bookings || []).map(
           (booking: any) => booking.documentId,
         );
-
         return bookingDocumentIds.some((id) => ids.includes(id));
       });
 
@@ -1794,21 +1721,14 @@ Booking Total: ${money(booking.totalAmount)}
           paymentStatus: PENDING,
           customerId: customer.id,
           customerEmail: customer.email,
-
-          // Devotee details from booking
           devoteeName: devoteeNames || null,
           devoteePhone: devoteePhones || null,
-
-          bookings: {
-            connect: bookingDocumentIds,
-          },
+          bookings: { connect: bookingDocumentIds },
         },
       });
 
       const customerRecord = await strapi.db.query(CUSTOMER_UID).findOne({
-        where: {
-          id: customer.id,
-        },
+        where: { id: customer.id },
       });
 
       const detailedBookings = await Promise.all(
@@ -1816,14 +1736,9 @@ Booking Total: ${money(booking.totalAmount)}
       );
 
       const bookingText = buildBookingText(detailedBookings);
-
       const bookingHtml = buildBookingRows(detailedBookings);
 
       const subject = `Payment Proof Submitted - ${paymentNumber} | Sri Ayyappa Kshetram`;
-
-      // ------------------------------------------
-      // CUSTOMER EMAIL
-      // ------------------------------------------
 
       const text = `
 Hello ${customerRecord?.fullName || "Devotee"},
@@ -1845,46 +1760,24 @@ Sri Ayyappa Kshetram
       const html = `
 <div style="font-family:Arial,sans-serif;background:#f6f6f6;padding:24px">
   <div style="max-width:650px;margin:auto;background:#fff;padding:26px;border-radius:10px">
-    <h2 style="color:#791728">Payment Proof Submitted</h2>
+    ${buildEmailHeader("Payment Proof Submitted", "#791728")}
 
-    <p>
-      Hello ${escapeHtml(customerRecord?.fullName || "Devotee")},
-    </p>
+    <p>Hello ${escapeHtml(customerRecord?.fullName || "Devotee")},</p>
 
-    <p>
-      Your payment proof has been received and is awaiting verification.
-    </p>
+    <p>Your payment proof has been received and is awaiting verification.</p>
 
-    <p>
-      <b>Payment Number:</b>
-      ${escapeHtml(paymentNumber)}
-    </p>
-
-    <p>
-      <b>Amount:</b>
-      ${money(totalAmount)}
-    </p>
-
-    <p>
-      <b>Transaction ID:</b>
-      ${escapeHtml(transactionId || "Not provided")}
-    </p>
-
-    <p>
-      <b>Status:</b> PENDING VERIFICATION
-    </p>
+    <p><b>Payment Number:</b> ${escapeHtml(paymentNumber)}</p>
+    <p><b>Amount:</b> ${money(totalAmount)}</p>
+    <p><b>Transaction ID:</b> ${escapeHtml(transactionId || "Not provided")}</p>
+    <p><b>Status:</b> PENDING VERIFICATION</p>
 
     ${bookingHtml}
 
-    <p>
-      Your final booking confirmation and PDF receipt will be sent after verification.
-    </p>
-
+    <p>Your final booking confirmation and PDF receipt will be sent after verification.</p>
     <p>Sri Ayyappa Kshetram</p>
   </div>
 </div>`;
 
-      // Send existing email to customer only.
       let customerEmailSent = false;
 
       try {
@@ -1894,18 +1787,12 @@ Sri Ayyappa Kshetram
           text,
           html,
         });
-
         customerEmailSent = true;
       } catch (error: any) {
         strapi.log.error(
           `[PAYMENT] Customer email failed: ${error?.message || error}`,
         );
       }
-
-      // ------------------------------------------
-      // ADMIN EMAIL
-      // Separate NEW BOOKING RECEIVED email.
-      // ------------------------------------------
 
       const adminEmailSent = await sendAdminBookingEmail({
         payment: {
@@ -1967,14 +1854,11 @@ Sri Ayyappa Kshetram
         throw new Error("UPI transaction ID or screenshot is required.");
       }
 
-      // Prevent duplicate submission with the same transaction ID
       if (transactionId) {
         const existingWithUtr = await strapi.documents(PAYMENT_UID).findMany({
           filters: {
             transactionId,
-            paymentStatus: {
-              $in: [PENDING, VERIFIED],
-            },
+            paymentStatus: { $in: [PENDING, VERIFIED] },
           },
           fields: ["documentId"],
         });
@@ -1995,7 +1879,6 @@ Sri Ayyappa Kshetram
       let payment: any;
 
       await strapi.db.transaction(async () => {
-        // 1. Create Donation first
         donation = await strapi.documents(DONATION_UID).create({
           data: {
             donationNumber,
@@ -2009,7 +1892,6 @@ Sri Ayyappa Kshetram
           },
         });
 
-        // 2. Create Payment without connecting from the mapped side
         payment = await strapi.documents(PAYMENT_UID).create({
           data: {
             paymentNumber,
@@ -2024,7 +1906,6 @@ Sri Ayyappa Kshetram
           },
         });
 
-        // 3. Connect Payment from the owning Donation side (inversedBy: "donation")
         donation = await strapi.documents(DONATION_UID).update({
           documentId: donation.documentId,
           data: {
@@ -2077,9 +1958,7 @@ Sri Ayyappa Kshetram
       }
 
       return strapi.documents(PAYMENT_UID).findMany({
-        filters: {
-          customerId: customer.id,
-        },
+        filters: { customerId: customer.id },
         sort: ["createdAt:desc"],
         populate: {
           paymentScreenshot: true,
@@ -2112,9 +1991,7 @@ Sri Ayyappa Kshetram
 
       const payment = await strapi.documents(PAYMENT_UID).findOne({
         documentId,
-        populate: {
-          paymentScreenshot: true,
-        },
+        populate: { paymentScreenshot: true },
       });
 
       if (!payment || Number(payment.customerId) !== Number(customer.id)) {
@@ -2203,7 +2080,7 @@ Sri Ayyappa Kshetram
     },
 
     // ==========================================
-    // ADMIN: VERIFY PAYMENT
+    // ADMIN: VERIFY PAYMENT (PDF WITH LOGO)
     // ==========================================
 
     async approvePayment(documentId: string, adminRemarks?: string) {
@@ -2261,6 +2138,7 @@ Sri Ayyappa Kshetram
           verifiedPayment.donation,
           {
             ...verifiedPayment,
+            paymentStatus: VERIFIED,
             verifiedAt,
           },
         );
@@ -2290,7 +2168,7 @@ Sri Ayyappa Kshetram
       }
 
       // ------------------------------------------
-      // EXISTING BOOKING APPROVAL LOGIC (UNCHANGED)
+      // BOOKING APPROVAL BRANCH
       // ------------------------------------------
 
       if (!bookings.length) {
@@ -2308,25 +2186,20 @@ Sri Ayyappa Kshetram
       }
 
       const customer = await strapi.db.query(CUSTOMER_UID).findOne({
-        where: {
-          id: payment.customerId,
-        },
+        where: { id: payment.customerId },
       });
 
       if (!customer?.email) {
         throw new Error("Customer email not found.");
       }
 
-      // Update booking and payment records inside a transaction.
       const verifiedAt = new Date().toISOString();
 
       await strapi.db.transaction(async () => {
         for (const booking of validBookings) {
           await strapi.documents(BOOKING_UID).update({
             documentId: booking.documentId,
-            data: {
-              bookingStatus: "CONFIRMED",
-            },
+            data: { bookingStatus: "CONFIRMED" },
           });
         }
 
@@ -2346,6 +2219,7 @@ Sri Ayyappa Kshetram
       const receipt = await generateReceipt(
         {
           ...verifiedPayment,
+          paymentStatus: VERIFIED,
           verifiedAt,
         },
         customer,
@@ -2353,9 +2227,7 @@ Sri Ayyappa Kshetram
       );
 
       const subject = `Payment Verified & Booking Confirmed - ${payment.paymentNumber}`;
-
       const bookingText = buildBookingText(confirmedBookings);
-
       const bookingHtml = buildBookingRows(confirmedBookings);
 
       const text = `
@@ -2381,54 +2253,23 @@ Sri Ayyappa Kshetram
       const html = `
 <div style="font-family:Arial,sans-serif;background:#f6f6f6;padding:24px">
   <div style="max-width:650px;margin:auto;background:#fff;padding:26px;border-radius:10px">
+    ${buildEmailHeader("Payment Verified Successfully", "#278348")}
 
-    <h2 style="color:#278348">
-      Payment Verified Successfully
-    </h2>
+    <p>Hello ${escapeHtml(customer.fullName || "Devotee")},</p>
 
-    <p>
-      Hello ${escapeHtml(customer.fullName || "Devotee")},
-    </p>
+    <p>Your payment has been verified and all linked bookings are confirmed.</p>
 
-    <p>
-      Your payment has been verified and all linked bookings are confirmed.
-    </p>
-
-    <p>
-      <b>Payment Number:</b>
-      ${escapeHtml(payment.paymentNumber)}
-    </p>
-
-    <p>
-      <b>Amount:</b>
-      ${money(payment.amount)}
-    </p>
-
-    <p>
-      <b>Transaction ID:</b>
-      ${escapeHtml(payment.transactionId || "Not provided")}
-    </p>
-
-    <p><b>Status:</b> VERIFIED</p>
+    <p><b>Payment Number:</b> ${escapeHtml(payment.paymentNumber)}</p>
+    <p><b>Amount:</b> ${money(payment.amount)}</p>
+    <p><b>Transaction ID:</b> ${escapeHtml(payment.transactionId || "Not provided")}</p>
+    <p><b>Status:</b> <b style="color:#278348">VERIFIED</b></p>
 
     ${bookingHtml}
 
-    <p>
-      Your official PDF receipt is attached to this email.
-    </p>
-
-    <p>
-      Thank you for choosing Sri Ayyappa Kshetram.
-    </p>
-
+    <p>Your official PDF receipt is attached to this email.</p>
+    <p>Thank you for choosing Sri Ayyappa Kshetram.</p>
   </div>
 </div>`;
-
-      // ------------------------------------------
-      // SEND CUSTOMER CONFIRMATION EMAIL
-      // ------------------------------------------
-
-      const emailService = strapi.plugin("email").service("email");
 
       const attachments = [
         {
@@ -2443,29 +2284,22 @@ Sri Ayyappa Kshetram
 
       // 1. Send confirmation email to customer.
       try {
-        await emailService.send({
+        await sendRawEmail({
           to: customer.email,
           subject,
           text,
           html,
           attachments,
+          logPrefix: "[PAYMENT VERIFY]",
         });
-
         customerEmailSent = true;
-
-        strapi.log.info(
-          `[PAYMENT VERIFY] Customer email accepted: ${customer.email}`,
-        );
       } catch (error: any) {
         strapi.log.error(
           `[PAYMENT VERIFY] Customer email failed: ${error?.message || error}`,
         );
       }
 
-      // ------------------------------------------
-      // SEND SEPARATE EMAIL TO ADMIN
-      // ------------------------------------------
-
+      // 2. Send separate email to admin.
       const adminEmail = getAdminEmail();
 
       if (!adminEmail) {
@@ -2510,89 +2344,46 @@ Sri Ayyappa Kshetram
         const adminHtml = `
 <div style="font-family:Arial,sans-serif;background:#f4f4f4;padding:24px">
   <div style="max-width:700px;margin:auto;background:#fff;padding:28px;border-radius:10px">
+    ${buildEmailHeader("Payment Verified Successfully", "#278348")}
 
-    <h2 style="color:#278348">
-      Payment Verified Successfully
-    </h2>
-
-    <p>
-      A customer payment has been verified and the linked bookings are confirmed.
-    </p>
+    <p>A customer payment has been verified and the linked bookings are confirmed.</p>
 
     <h3 style="color:#791728">Customer Details</h3>
-
     <table style="width:100%;border-collapse:collapse">
       <tr>
-        <td style="padding:10px;border-bottom:1px solid #eee">
-          Customer Name
-        </td>
-        <td style="padding:10px;border-bottom:1px solid #eee">
-          <b>${escapeHtml(customer.fullName || "Devotee")}</b>
-        </td>
+        <td style="padding:10px;border-bottom:1px solid #eee">Customer Name</td>
+        <td style="padding:10px;border-bottom:1px solid #eee"><b>${escapeHtml(customer.fullName || "Devotee")}</b></td>
       </tr>
-
       <tr>
-        <td style="padding:10px;border-bottom:1px solid #eee">
-          Phone
-        </td>
-        <td style="padding:10px;border-bottom:1px solid #eee">
-          ${escapeHtml(customer.phoneNumber || "Not provided")}
-        </td>
+        <td style="padding:10px;border-bottom:1px solid #eee">Phone</td>
+        <td style="padding:10px;border-bottom:1px solid #eee">${escapeHtml(customer.phoneNumber || "Not provided")}</td>
       </tr>
-
       <tr>
-        <td style="padding:10px;border-bottom:1px solid #eee">
-          Email
-        </td>
-        <td style="padding:10px;border-bottom:1px solid #eee">
-          ${escapeHtml(customer.email)}
-        </td>
+        <td style="padding:10px;border-bottom:1px solid #eee">Email</td>
+        <td style="padding:10px;border-bottom:1px solid #eee">${escapeHtml(customer.email)}</td>
       </tr>
     </table>
 
     <h3 style="color:#791728">Payment Details</h3>
-
     <table style="width:100%;border-collapse:collapse">
       <tr>
-        <td style="padding:10px;border-bottom:1px solid #eee">
-          Payment Number
-        </td>
-        <td style="padding:10px;border-bottom:1px solid #eee">
-          <b>${escapeHtml(verifiedPayment.paymentNumber)}</b>
-        </td>
+        <td style="padding:10px;border-bottom:1px solid #eee">Payment Number</td>
+        <td style="padding:10px;border-bottom:1px solid #eee"><b>${escapeHtml(verifiedPayment.paymentNumber)}</b></td>
       </tr>
-
       <tr>
-        <td style="padding:10px;border-bottom:1px solid #eee">
-          Amount
-        </td>
-        <td style="padding:10px;border-bottom:1px solid #eee">
-          <b>${money(verifiedPayment.amount)}</b>
-        </td>
+        <td style="padding:10px;border-bottom:1px solid #eee">Amount</td>
+        <td style="padding:10px;border-bottom:1px solid #eee"><b>${money(verifiedPayment.amount)}</b></td>
       </tr>
-
       <tr>
-        <td style="padding:10px;border-bottom:1px solid #eee">
-          Transaction ID / UTR
-        </td>
-        <td style="padding:10px;border-bottom:1px solid #eee">
-          ${escapeHtml(verifiedPayment.transactionId || "Not provided")}
-        </td>
+        <td style="padding:10px;border-bottom:1px solid #eee">Transaction ID / UTR</td>
+        <td style="padding:10px;border-bottom:1px solid #eee">${escapeHtml(verifiedPayment.transactionId || "Not provided")}</td>
       </tr>
-
       <tr>
-        <td style="padding:10px;border-bottom:1px solid #eee">
-          Status
-        </td>
-        <td style="padding:10px;border-bottom:1px solid #eee">
-          <b style="color:#278348">VERIFIED</b>
-        </td>
+        <td style="padding:10px;border-bottom:1px solid #eee">Status</td>
+        <td style="padding:10px;border-bottom:1px solid #eee"><b style="color:#278348">VERIFIED</b></td>
       </tr>
-
       <tr>
-        <td style="padding:10px;border-bottom:1px solid #eee">
-          Verification Date
-        </td>
+        <td style="padding:10px;border-bottom:1px solid #eee">Verification Date</td>
         <td style="padding:10px;border-bottom:1px solid #eee">
           ${escapeHtml(
             new Date(verifiedAt).toLocaleString("en-IN", {
@@ -2604,37 +2395,24 @@ Sri Ayyappa Kshetram
     </table>
 
     <h3 style="color:#791728">Booking Details</h3>
-
     ${bookingHtml}
 
-    <p>
-      <b>Admin Remarks:</b>
-      ${escapeHtml(adminRemarks?.trim() || "None")}
-    </p>
-
-    <p>
-      The official PDF payment receipt is attached.
-    </p>
-
+    <p><b>Admin Remarks:</b> ${escapeHtml(adminRemarks?.trim() || "None")}</p>
+    <p>The official PDF payment receipt is attached.</p>
     <p>Sri Ayyappa Kshetram</p>
-
   </div>
 </div>`;
 
         try {
-          await emailService.send({
+          await sendRawEmail({
             to: adminEmail,
             subject: adminSubject,
             text: adminText,
             html: adminHtml,
             attachments,
+            logPrefix: "[PAYMENT VERIFY ADMIN]",
           });
-
           adminEmailSent = true;
-
-          strapi.log.info(
-            `[PAYMENT VERIFY] Admin email accepted: ${adminEmail}`,
-          );
         } catch (error: any) {
           strapi.log.error(
             `[PAYMENT VERIFY] Admin email failed: ${error?.message || error}`,
@@ -2651,7 +2429,7 @@ Sri Ayyappa Kshetram
     },
 
     // ==========================================
-    // ADMIN: REJECT PAYMENT
+    // ADMIN: REJECT PAYMENT (EMAIL ONLY, NO PDF)
     // ==========================================
 
     async rejectPayment(documentId: string, adminRemarks: string) {
@@ -2666,6 +2444,8 @@ Sri Ayyappa Kshetram
           `Payment is not pending. Current status: ${payment.paymentStatus}`,
         );
       }
+
+      const reason = adminRemarks.trim();
 
       // ------------------------------------------
       // DONATION REJECTION BRANCH
@@ -2682,8 +2462,6 @@ Sri Ayyappa Kshetram
         if (!donation.email) {
           throw new Error("Donor email not found.");
         }
-
-        const reason = adminRemarks.trim();
 
         let updatedDonation: any;
         let updatedPayment: any;
@@ -2720,7 +2498,7 @@ Sri Ayyappa Kshetram
 
         return {
           message: emailSent
-            ? "Donation payment rejected and notification email sent."
+            ? "Donation payment rejected and notification emails sent."
             : "Donation payment rejected, but notification email could not be sent. Check Strapi logs.",
           emailSent,
           adminEmailSent,
@@ -2730,13 +2508,11 @@ Sri Ayyappa Kshetram
       }
 
       // ------------------------------------------
-      // EXISTING BOOKING REJECTION LOGIC (UNCHANGED)
+      // BOOKING REJECTION BRANCH (EMAIL ONLY)
       // ------------------------------------------
 
       const customer = await strapi.db.query(CUSTOMER_UID).findOne({
-        where: {
-          id: payment.customerId,
-        },
+        where: { id: payment.customerId },
       });
 
       if (!customer?.email) {
@@ -2748,17 +2524,13 @@ Sri Ayyappa Kshetram
         documentId,
         data: {
           paymentStatus: REJECTED,
-          adminRemarks: adminRemarks.trim(),
+          adminRemarks: reason,
         },
       });
 
       const bookingText = buildBookingText(bookings);
-
       const bookingHtml = buildBookingRows(bookings);
-
       const subject = `Payment Verification Update - ${payment.paymentNumber}`;
-
-      const reason = adminRemarks.trim();
 
       const text = `
 Hello ${customer.fullName || "Devotee"},
@@ -2782,50 +2554,33 @@ Sri Ayyappa Kshetram
       const html = `
 <div style="font-family:Arial,sans-serif;background:#f6f6f6;padding:24px">
   <div style="max-width:650px;margin:auto;background:#fff;padding:26px;border-radius:10px">
+    ${buildEmailHeader("Payment Could Not Be Verified", "#b42318")}
 
-    <h2 style="color:#b42318">
-      Payment Could Not Be Verified
-    </h2>
+    <p>Hello ${escapeHtml(customer.fullName || "Devotee")},</p>
 
-    <p>
-      Hello ${escapeHtml(customer.fullName || "Devotee")},
-    </p>
+    <p>We could not verify your payment proof.</p>
 
-    <p>
-      We could not verify your payment proof.
-    </p>
+    <p><b>Payment Number:</b> ${escapeHtml(payment.paymentNumber)}</p>
+    <p><b>Amount:</b> ${money(payment.amount)}</p>
+    <p><b>Transaction ID:</b> ${escapeHtml(payment.transactionId || "Not provided")}</p>
 
-    <p>
-      <b>Payment Number:</b>
-      ${escapeHtml(payment.paymentNumber)}
-    </p>
-
-    <p>
-      <b>Amount:</b>
-      ${money(payment.amount)}
-    </p>
-
-    <p>
-      <b>Transaction ID:</b>
-      ${escapeHtml(payment.transactionId || "Not provided")}
-    </p>
-
-    <div style="padding:14px;background:#fff3f1;border-left:4px solid #b42318">
+    <div style="padding:14px;background:#fff3f1;border-left:4px solid #b42318;margin:16px 0">
       <b>Rejection Reason</b>
-      <p>${escapeHtml(reason)}</p>
+      <p style="margin-bottom:0">${escapeHtml(reason)}</p>
     </div>
 
     ${bookingHtml}
 
-    <p>
-      Your bookings remain pending. Please update your payment proof.
-    </p>
+    <p>Your bookings remain pending. Please update your payment proof.</p>
 
     <p>Sri Ayyappa Kshetram</p>
-
   </div>
 </div>`;
 
+      let emailSent = false;
+      let adminEmailSent = false;
+
+      // 1. Send rejection email to customer (no PDF).
       try {
         await sendEmail({
           customerEmail: customer.email,
@@ -2833,26 +2588,123 @@ Sri Ayyappa Kshetram
           text,
           html,
         });
-
-        return {
-          message: "Payment rejected and notification email sent.",
-          emailSent: true,
-          payment: updatedPayment,
-        };
+        emailSent = true;
       } catch (error: any) {
         strapi.log.error(
-          `[PAYMENT REJECT] Status updated, but email failed: ${
-            error?.message || error
-          }`,
+          `[PAYMENT REJECT] Customer email failed: ${error?.message || error}`,
         );
-
-        return {
-          message:
-            "Payment rejected, but notification email could not be sent. Check Strapi logs.",
-          emailSent: false,
-          payment: updatedPayment,
-        };
       }
+
+      // 2. Send separate rejection email to admin (no PDF).
+      const adminEmail = getAdminEmail();
+
+      if (!adminEmail) {
+        strapi.log.error("[PAYMENT REJECT] ADMIN_EMAIL is missing in .env");
+      } else {
+        const adminSubject = `PAYMENT REJECTED - ${payment.paymentNumber} | Sri Ayyappa Kshetram`;
+
+        const adminText = `
+PAYMENT REJECTED
+SRI AYYAPPA KSHETRAM
+
+A customer payment has been marked as rejected.
+
+Customer Name: ${customer.fullName || "Devotee"}
+Customer Phone: ${customer.phoneNumber || "Not provided"}
+Customer Email: ${customer.email}
+
+Payment Number: ${payment.paymentNumber}
+Amount: ${money(payment.amount)}
+Transaction ID: ${payment.transactionId || "Not provided"}
+Payment Status: REJECTED
+
+Rejection Reason:
+${reason}
+
+${bookingText}
+
+Sri Ayyappa Kshetram
+`;
+
+        const adminHtml = `
+<div style="font-family:Arial,sans-serif;background:#f4f4f4;padding:24px">
+  <div style="max-width:700px;margin:auto;background:#fff;padding:28px;border-radius:10px">
+    ${buildEmailHeader("Payment Rejected", "#b42318")}
+
+    <p>A customer payment has been marked as rejected.</p>
+
+    <h3 style="color:#791728">Customer Details</h3>
+    <table style="width:100%;border-collapse:collapse">
+      <tr>
+        <td style="padding:10px;border-bottom:1px solid #eee">Customer Name</td>
+        <td style="padding:10px;border-bottom:1px solid #eee"><b>${escapeHtml(customer.fullName || "Devotee")}</b></td>
+      </tr>
+      <tr>
+        <td style="padding:10px;border-bottom:1px solid #eee">Phone</td>
+        <td style="padding:10px;border-bottom:1px solid #eee">${escapeHtml(customer.phoneNumber || "Not provided")}</td>
+      </tr>
+      <tr>
+        <td style="padding:10px;border-bottom:1px solid #eee">Email</td>
+        <td style="padding:10px;border-bottom:1px solid #eee">${escapeHtml(customer.email)}</td>
+      </tr>
+    </table>
+
+    <h3 style="color:#791728">Payment Details</h3>
+    <table style="width:100%;border-collapse:collapse">
+      <tr>
+        <td style="padding:10px;border-bottom:1px solid #eee">Payment Number</td>
+        <td style="padding:10px;border-bottom:1px solid #eee"><b>${escapeHtml(payment.paymentNumber)}</b></td>
+      </tr>
+      <tr>
+        <td style="padding:10px;border-bottom:1px solid #eee">Amount</td>
+        <td style="padding:10px;border-bottom:1px solid #eee"><b>${money(payment.amount)}</b></td>
+      </tr>
+      <tr>
+        <td style="padding:10px;border-bottom:1px solid #eee">Transaction ID / UTR</td>
+        <td style="padding:10px;border-bottom:1px solid #eee">${escapeHtml(payment.transactionId || "Not provided")}</td>
+      </tr>
+      <tr>
+        <td style="padding:10px;border-bottom:1px solid #eee">Status</td>
+        <td style="padding:10px;border-bottom:1px solid #eee"><b style="color:#b42318">REJECTED</b></td>
+      </tr>
+    </table>
+
+    <div style="padding:14px;background:#fff3f1;border-left:4px solid #b42318;margin:16px 0">
+      <b>Rejection Reason</b>
+      <p style="margin-bottom:0">${escapeHtml(reason)}</p>
+    </div>
+
+    <h3 style="color:#791728">Booking Details</h3>
+    ${bookingHtml}
+
+    <p>Sri Ayyappa Kshetram</p>
+  </div>
+</div>`;
+
+        try {
+          await sendRawEmail({
+            to: adminEmail,
+            subject: adminSubject,
+            text: adminText,
+            html: adminHtml,
+            logPrefix: "[PAYMENT REJECT ADMIN]",
+          });
+          adminEmailSent = true;
+        } catch (error: any) {
+          strapi.log.error(
+            `[PAYMENT REJECT] Admin email failed: ${error?.message || error}`,
+          );
+        }
+      }
+
+      return {
+        message: emailSent
+          ? "Payment rejected and notification emails sent."
+          : "Payment rejected, but customer notification email could not be sent. Check Strapi logs.",
+        emailSent,
+        adminEmailSent,
+        payment: updatedPayment,
+      };
     },
   };
 });
