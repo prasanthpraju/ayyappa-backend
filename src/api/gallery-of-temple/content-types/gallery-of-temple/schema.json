@@ -11,10 +11,6 @@
   },
   "pluginOptions": {},
   "attributes": {
-    "Name": {
-      "type": "string",
-      "required": true
-    },
     "Photo": {
       "type": "media",
       "multiple": true,
