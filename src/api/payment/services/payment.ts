@@ -68,6 +68,12 @@ const money = (value: unknown) =>
     maximumFractionDigits: 2,
   })}`;
 
+  const pdfMoney = (value: unknown) =>
+  `Rs. ${Number(value || 0).toLocaleString("en-IN", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })}`;
+
 const formatDate = (value?: string) => {
   if (!value) return "—";
 
@@ -1400,12 +1406,12 @@ Booking Total: ${money(booking.totalAmount)}
             .font("Helvetica")
             .fontSize(9)
             .text(
-              `${itemIndex + 1}. ${offering} | Nakshatra: ${nakshatra} | ${money(item.lineTotal)}`,
+              `${itemIndex + 1}. ${offering} | Nakshatra: ${nakshatra} | ${pdfMoney(item.lineTotal)}`,
             );
         });
 
         doc.moveDown(0.5);
-        detail("Booking Total", money(booking.totalAmount));
+        detail("Booking Total", pdfMoney(booking.totalAmount));
         doc.moveDown();
       });
 
@@ -1425,7 +1431,7 @@ Booking Total: ${money(booking.totalAmount)}
         .fillColor(burgundy)
         .font("Helvetica-Bold")
         .fontSize(16)
-        .text(`TOTAL PAID: ${money(payment.amount)}`, { align: "right" });
+        .text(`TOTAL PAID: ${pdfMoney(payment.amount)}`, { align: "right" });
 
       doc.moveDown(2);
 
@@ -1433,10 +1439,7 @@ Booking Total: ${money(booking.totalAmount)}
         .fillColor("#555555")
         .font("Helvetica")
         .fontSize(9)
-        .text(
-          "This is a computer-generated receipt issued by Sri Ayyappa Kshetram.",
-          { align: "center" },
-        );
+         
 
       doc.moveDown(0.5);
 
@@ -1555,7 +1558,7 @@ Booking Total: ${money(booking.totalAmount)}
       detail("Phone Number", donation.phoneNumber);
       detail("Email", donation.email);
       detail("Donation Purpose", formatDonationType(donation.donationType));
-      detail("Amount", money(donation.amount ?? payment.amount));
+      detail("Amount", pdfMoney(donation.amount ?? payment.amount));
       detail("Transaction ID / UTR", payment.transactionId || "Not provided");
       detail("Payment Status", status);
       detail(
@@ -1581,7 +1584,7 @@ Booking Total: ${money(booking.totalAmount)}
         .fillColor(burgundy)
         .font("Helvetica-Bold")
         .fontSize(16)
-        .text(`TOTAL DONATED: ${money(donation.amount ?? payment.amount)}`, {
+        .text(`TOTAL DONATED: ${pdfMoney(donation.amount ?? payment.amount)}`, {
           align: "right",
         });
 
@@ -1591,10 +1594,10 @@ Booking Total: ${money(booking.totalAmount)}
         .fillColor("#555555")
         .font("Helvetica")
         .fontSize(9)
-        .text(
-          "This is a computer-generated donation receipt issued by Sri Ayyappa Kshetram.",
-          { align: "center" },
-        );
+        // .text(
+        //   "This is a computer-generated donation receipt issued by Sri Ayyappa Kshetram.",
+        //   { align: "center" },
+        // );
 
       doc.moveDown(0.5);
 
